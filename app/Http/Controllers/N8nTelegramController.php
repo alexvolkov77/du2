@@ -110,6 +110,20 @@ class N8nTelegramController extends Controller
                 $answer = $checkin->wasRecentlyCreated
                     ? '✅ Привычка выполнена!'
                     : 'Привычка уже выполнена.';
+
+                $messageId = data_get($callback, 'message.message_id');
+
+                if (is_int($messageId) && $messageId > 0) {
+                    try {
+                        $bot->call('deleteMessage', [
+                            'chat_id' => $chatId,
+                            'message_id' => $messageId,
+                        ]);
+                    } catch (\Throwable $exception) {
+                        // Deletion is best-effort: the check-in is already saved.
+                        report($exception);
+                    }
+                }
             } else {
                 $answer = 'Это напоминание уже неактуально.';
             }

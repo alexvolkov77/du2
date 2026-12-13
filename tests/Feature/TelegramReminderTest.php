@@ -183,10 +183,26 @@ class TelegramReminderTest extends TestCase
         ];
 
         $this->withHeader('X-DU2-N8N-Key', app(TelegramBot::class)->n8nBridgeKey())
-            ->postJson('/api/integrations/n8n/telegram', $callback)->assertOk();
+            ->postJson('/api/integrations/n8n/telegram', $callback)
+            ->assertOk()->assertJsonPath('text', '✅ Привычка выполнена!');
+        $this->assertDatabaseCount('habit_checkins', 1);
+        Http::assertSent(fn ($request) =>
+            str_ends_with($request->url(), '/deleteMessage')
+            && $request['chat_id'] === '12001'
+            && $request['message_id'] === 25
+        );
+
+        // An already deleted message must not prevent a successful callback answer.
+        Http::fake(['https://api.telegram.org/*' => Http::response([
+            'ok' => false, 'description' => 'Bad Request: message to delete not found',
+        ], 400)]);
+        $this->postJson('/api/integrations/n8n/telegram', $callback)
+            ->assertOk()->assertJsonPath('text', 'Привычка уже выполнена.');
         $this->assertDatabaseCount('habit_checkins', 1);
 
-        $this->postJson('/api/integrations/n8n/telegram', $callback)->assertOk();
-        $this->assertDatabaseCount('habit_checkins', 1);
+        $callback['callback_query']['data'] = 'invalid';
+        $this->postJson('/api/integrations/n8n/telegram', $callback)
+            ->assertOk()->assertJsonPath('text', 'Кнопка недействительна. Открой трекер.');
+        Http::assertSentCount(1);
     }
 }
